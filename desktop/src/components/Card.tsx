@@ -1,4 +1,5 @@
 import { imageUrl, prefetch } from '../api';
+import { titleAttrs } from './Menu';
 import { memo } from '../memo';
 import type { Title } from '../types';
 
@@ -29,6 +30,7 @@ function CardView({ title, badge }: CardProps) {
     <a
       class="card"
       href={'#/title/' + title.id}
+      {...titleAttrs(title)}
       onMouseEnter={() => startPrefetch(title.id)}
       onMouseLeave={stopPrefetch}
     >

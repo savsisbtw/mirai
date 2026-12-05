@@ -118,7 +118,10 @@ func convertYummy(a ymAnime) Item {
 	if item.Poster == "" {
 		item.Poster = ymImage(a.Poster.Fullsize)
 	}
-	item.Backdrop = ymImage(a.Poster.Fullsize)
+	item.Backdrop = ymImage(a.Poster.Huge)
+	if item.Backdrop == "" {
+		item.Backdrop = ymImage(a.Poster.Fullsize)
+	}
 	if item.Backdrop == "" {
 		item.Backdrop = item.Poster
 	}
@@ -144,8 +147,8 @@ func ymJobCount() int {
 	return lastYear - 1959 + 1
 }
 
-func fetchYummyYear(from, to int, ascending bool) ([]ymAnime, error) {
-	var result []ymAnime
+func fetchYummyYear(from, to int, ascending bool, add func([]ymAnime)) (int, error) {
+	count := 0
 	direction := "false"
 	if ascending {
 		direction = "true"
@@ -156,14 +159,15 @@ func fetchYummyYear(from, to int, ascending bool) ([]ymAnime, error) {
 			"&sort=views&sort_forward=" + direction
 		var page ymList
 		if err := fetchJSON("GET", target, nil, &page); err != nil {
-			return result, err
+			return count, err
 		}
-		result = append(result, page.Response...)
+		count += len(page.Response)
+		add(page.Response)
 		if len(page.Response) < 100 {
 			break
 		}
 	}
-	return result, nil
+	return count, nil
 }
 
 type crawlError struct {
@@ -193,19 +197,19 @@ func crawlYummy(report func([]Item)) ([]Item, error) {
 		}
 		report(items)
 	}
-	runJobs(ymJobCount(), 6, func(job int) {
-		from, to := ymYearRange(job)
-		list, err := fetchYummyYear(from, to, false)
-		add(list)
+	jobs := ymJobCount()
+	runJobs(jobs, 6, func(job int) {
+		yearJob := (jobs - job - 3 + jobs) % jobs
+		from, to := ymYearRange(yearJob)
+		count, err := fetchYummyYear(from, to, false, add)
 		if err != nil {
 			mu.Lock()
 			failed++
 			mu.Unlock()
 			return
 		}
-		if len(list) >= 1000 {
-			more, err := fetchYummyYear(from, to, true)
-			add(more)
+		if count >= 1000 {
+			_, err := fetchYummyYear(from, to, true, add)
 			if err != nil {
 				mu.Lock()
 				failed++

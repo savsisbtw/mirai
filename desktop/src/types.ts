@@ -25,10 +25,12 @@ export type Episode = {
   n: string;
   title?: string;
   hls?: Record<string, string>;
+  mp4?: Record<string, string>;
   opening?: Range;
   ending?: Range;
   duration?: number;
   url?: string;
+  preview?: string;
 };
 
 export type Voice = {
@@ -41,6 +43,7 @@ export type Voice = {
 };
 
 export type TitleDetail = TitleFull & {
+  banner?: string;
   name_alt: string[];
   voices: Voice[];
 };

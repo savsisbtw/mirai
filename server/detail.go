@@ -103,6 +103,12 @@ func (a *App) handleTitle(w http.ResponseWriter, r *http.Request) {
 		NameAlt:   alt,
 		Voices:    a.loadVoices(e),
 	}
+	for _, voice := range detail.Voices {
+		if voice.Preview != "" {
+			detail.Banner = posterPath(voice.Preview)
+			break
+		}
+	}
 	writeJSON(w, r, http.StatusOK, detail)
 }
 

@@ -6,6 +6,13 @@ type CacheEntry = { data: unknown; at: number };
 const cache = new Map<string, CacheEntry>();
 const pending = new Map<string, Promise<unknown>>();
 const freshForMs = 30000;
+const startupDeadline = performance.now() + 18000;
+
+class ApiError extends Error {
+  constructor(message: string, readonly status: number) {
+    super(message);
+  }
+}
 
 export function serverUrl(): string {
   return getSettings().server.replace(/\/+$/, '');
@@ -17,17 +24,35 @@ export function imageUrl(path: string): string {
   return serverUrl() + path;
 }
 
-export async function fetchJson<T>(path: string): Promise<T> {
-  const response = await fetch(serverUrl() + path, { signal: AbortSignal.timeout(20000) });
+export async function fetchJson<T>(path: string, timeoutMs = 20000): Promise<T> {
+  const response = await fetch(serverUrl() + path, { signal: AbortSignal.timeout(timeoutMs) });
   const body = await response.json().catch(() => null);
-  if (!response.ok) throw new Error(body?.error || 'Ошибка сервера ' + response.status);
+  if (!response.ok) throw new ApiError(body?.error || 'Не удалось получить данные', response.status);
   return body as T;
+}
+
+async function load<T>(path: string): Promise<T> {
+  let delay = 120;
+  for (;;) {
+    try {
+      return await fetchJson<T>(path);
+    } catch (error) {
+      const network = error instanceof TypeError || (error instanceof DOMException && error.name === 'TimeoutError');
+      const starting = error instanceof ApiError && error.status === 503;
+      if ((!network && !starting) || performance.now() >= startupDeadline) {
+        if (network || starting) throw new Error('Проверь подключение к интернету и попробуй снова.');
+        throw error;
+      }
+      await new Promise((resolve) => setTimeout(resolve, delay));
+      delay = Math.min(delay * 2, 1000);
+    }
+  }
 }
 
 export function get<T>(path: string): Promise<T> {
   const running = pending.get(path);
   if (running) return running as Promise<T>;
-  const request = fetchJson<T>(path)
+  const request = load<T>(path)
     .then((data) => {
       cache.set(path, { data, at: Date.now() });
       return data;

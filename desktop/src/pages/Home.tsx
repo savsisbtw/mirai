@@ -1,8 +1,10 @@
+import { useEffect, useState } from 'preact/hooks';
 import { imageUrl, useApi } from '../api';
 import { ErrorBox } from '../components/Common';
 import { Hero } from '../components/Hero';
+import { titleAttrs } from '../components/Menu';
 import { Row } from '../components/Row';
-import { getHistory } from '../store';
+import { getHistory, useLibrary } from '../store';
 import type { HomeData } from '../types';
 
 function formatTime(seconds: number): string {
@@ -12,7 +14,11 @@ function formatTime(seconds: number): string {
 }
 
 function Continue() {
-  const items = getHistory().slice(0, 8);
+  const revision = useLibrary();
+  const [items, setItems] = useState(() => getHistory().slice(0, 8));
+  useEffect(() => {
+    setItems(getHistory().slice(0, 8));
+  }, [revision]);
   if (items.length === 0) return null;
   return (
     <section class="row">
@@ -23,7 +29,7 @@ function Continue() {
       </div>
       <div class="row-track">
         {items.map((item) => (
-          <a class="resume" key={item.id} href={'#/title/' + item.id + '?play=1'}>
+          <a class="resume" key={item.id} href={'#/title/' + item.id + '?play=1'} {...titleAttrs(item)}>
             <div class="resume-frame">
               <img src={imageUrl(item.poster)} width="320" height="180" loading="lazy" decoding="async" alt="" />
               <span class="card-hatch" />
@@ -49,14 +55,16 @@ export function Home() {
   if (!data) {
     if (error) return <ErrorBox text={error} retry={retry} />;
     return (
-      <div class="page">
-        <div class="hero hero-empty" />
+      <div class="page" aria-busy="true">
+        <div class="hero hero-empty" aria-hidden="true">
+          <div class="hero-placeholder"><i /><i /><i /></div>
+        </div>
       </div>
     );
   }
 
   return (
-    <div class="page">
+    <div class="page home-ready">
       <Hero items={data.featured} />
       <Continue />
       <Row title="Новое" kana="新着" items={data.latest} more="#/catalog?sort=new" />

@@ -1,9 +1,12 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
-import { imageUrl, serverUrl, useApi } from '../api';
+import { fetchJson, imageUrl, serverUrl, useApi } from '../api';
 import { ErrorBox } from '../components/Common';
+import { BannerClip } from '../components/BannerClip';
 import { HlsPlayer } from '../components/HlsPlayer';
 import type { Route } from '../router';
-import { getHistoryItem, isFavorite, saveHistory, toggleFavorite } from '../store';
+import { accountFetch, getToken, type Mark } from '../account';
+import { titleAttrs } from '../components/Menu';
+import { getHistoryItem, isFavorite, saveHistory, toggleFavorite, useLibrary } from '../store';
 import type { Episode, TitleDetail, Voice } from '../types';
 
 const statusLabels: Record<string, string> = {
@@ -12,14 +15,159 @@ const statusLabels: Record<string, string> = {
   announce: 'Анонс'
 };
 
+function RemotePlayer({
+  episode,
+  startAt,
+  hasNext,
+  onProgress,
+  onNext
+}: {
+  episode: Episode;
+  startAt: number;
+  hasNext: boolean;
+  onProgress: (position: number, duration: number) => void;
+  onNext: () => void;
+}) {
+  const [mode, setMode] = useState<'wait' | 'hls' | 'embed' | 'error'>('wait');
+  const [direct, setDirect] = useState<Episode | null>(null);
+
+  useEffect(() => {
+    let alive = true;
+    setMode('wait');
+    setDirect(null);
+    const url = episode.url || '';
+    if (!url) {
+      setMode('error');
+      return;
+    }
+    fetchJson<Pick<Episode, 'hls' | 'mp4' | 'opening' | 'ending'>>('/v1/stream?u=' + encodeURIComponent(url), 6500)
+      .then((data) => {
+        if (!alive) return;
+        if (Object.keys(data.mp4 || data.hls || {}).length > 0) {
+          setDirect({ ...episode, ...data, opening: data.opening || episode.opening, ending: data.ending || episode.ending });
+          setMode('hls');
+        } else setMode('embed');
+      })
+      .catch(() => {
+        if (alive) setMode('embed');
+      });
+    return () => {
+      alive = false;
+    };
+  }, [episode.url, episode.n]);
+
+  if (mode === 'hls' && direct) {
+    return <HlsPlayer episode={direct} startAt={startAt} hasNext={hasNext} onProgress={onProgress} onNext={onNext} onFatal={() => setMode('embed')} />;
+  }
+  if (mode === 'embed') {
+    return (
+      <iframe
+        class="embed"
+        title="Плеер Yummy"
+        src={serverUrl() + '/v1/embed?u=' + encodeURIComponent(episode.url || '')}
+        allow="autoplay; fullscreen"
+        allowFullScreen
+        sandbox="allow-scripts allow-same-origin"
+        referrerPolicy="origin"
+      />
+    );
+  }
+  if (mode === 'error') return <div class="player-loading">Серия недоступна. Выбери другую озвучку.</div>;
+  return <div class="player-loading" role="status"><span>Загружаем видео</span></div>;
+}
+
+const markLabels = [
+  ['plan', 'Буду смотреть'],
+  ['watching', 'Смотрю'],
+  ['done', 'Досмотрел']
+] as const;
+
+function WatchState({ title }: { title: TitleDetail }) {
+  const [status, setStatus] = useState('');
+  useEffect(() => {
+    if (!getToken()) {
+      setStatus('');
+      return;
+    }
+    let stop = false;
+    accountFetch<{ username: string }>('/v1/me')
+      .then((me) => accountFetch<{ marks: Mark[] }>('/v1/users/' + me.username))
+      .then((data) => {
+        if (stop) return;
+        const found = (data.marks || []).find((item) => item.titleId === title.id);
+        setStatus(found?.status || '');
+      })
+      .catch(() => undefined);
+    return () => {
+      stop = true;
+    };
+  }, [title.id]);
+
+  const choose = (next: string) => {
+    const value = status === next ? '' : next;
+    accountFetch('/v1/me/marks', {
+      method: 'PUT',
+      body: JSON.stringify({ titleId: title.id, name: title.name, poster: title.poster, status: value })
+    })
+      .then(() => setStatus(value))
+      .catch(() => undefined);
+  };
+
+  if (!getToken()) return null;
+
+  return (
+    <div class="mark-actions">
+      {markLabels.map(([value, label]) => (
+        <button type="button" key={value} class={status === value ? 'btn btn-on' : 'btn'} onClick={() => choose(value)}>
+          {label}
+        </button>
+      ))}
+      <a class="btn" href={'#/together?title=' + encodeURIComponent(title.name) + '&id=' + encodeURIComponent(title.id)}>Звать</a>
+    </div>
+  );
+}
+
 function pad(value: string): string {
   return /^\d+$/.test(value) ? value.padStart(2, '0') : value;
 }
 
-function Body({ title, route }: { title: TitleDetail; route: Route }) {
+function TitleBanner({ preview, poster, titleId, episode }: { preview?: string; poster: string; titleId: string; episode: string }) {
+  const [usePoster, setUsePoster] = useState(false);
+  const [layout, setLayout] = useState<'waiting' | 'wide' | 'portrait' | 'missing'>('waiting');
+  const source = usePoster ? poster : (preview || poster);
+  return (
+    <div class="title-still" data-layout={layout} aria-hidden="true">
+      {source && layout !== 'missing' && (
+        <img
+          key={source}
+          src={imageUrl(source.startsWith('/v1/img?') ? source + '&banner=1' : source)}
+          alt=""
+          decoding="async"
+          fetchPriority="high"
+          onLoad={({ currentTarget: image }) => setLayout(image.naturalWidth >= image.naturalHeight * 1.15 ? 'wide' : 'portrait')}
+          onError={() => {
+            if (source !== poster && poster) {
+              setLayout('waiting');
+              setUsePoster(true);
+            } else setLayout('missing');
+          }}
+        />
+      )}
+      <BannerClip key={episode} titleId={titleId} episode={episode} />
+    </div>
+  );
+}
+
+function BackLink({ href }: { href: string }) {
+  return <a class="btn title-return" href={href}><span aria-hidden="true">←</span> Назад</a>;
+}
+
+function Body({ title, route, returnTo }: { title: TitleDetail; route: Route; returnTo: string }) {
   const history = getHistoryItem(title.id);
   const wantedVoice = route.query.get('voice') || history?.voice;
-  const firstVoice = title.voices.find((voice) => voice.id === wantedVoice) || title.voices[0];
+  const firstVoice = title.voices.find((voice) => voice.id === wantedVoice)
+    || title.voices.find((voice) => voice.source === 'yummy')
+    || title.voices[0];
   const wantedEpisode = route.query.get('ep') || history?.ep;
 
   const [voiceId, setVoiceId] = useState(firstVoice?.id || '');
@@ -28,7 +176,11 @@ function Body({ title, route }: { title: TitleDetail; route: Route }) {
     return found ? found.n : firstVoice?.episodes[0]?.n || '';
   });
   const [started, setStarted] = useState(route.query.get('play') === '1');
+  const revision = useLibrary();
   const [favorite, setFavorite] = useState(isFavorite(title.id));
+  useEffect(() => {
+    setFavorite(isFavorite(title.id));
+  }, [revision, title.id]);
   const player = useRef<HTMLDivElement>(null);
 
   const voice: Voice | undefined = title.voices.find((item) => item.id === voiceId);
@@ -65,19 +217,22 @@ function Body({ title, route }: { title: TitleDetail; route: Route }) {
     if (!next.episodes.some((item) => item.n === episodeN)) setEpisodeN(next.episodes[0]?.n || '');
   };
 
-  useEffect(() => {
-    if (started && episode && episode.url) record(0, 0);
-  }, [started, voiceId, episodeN]);
-
   const goNext = () => {
     const next = episodes[index + 1];
     if (next) setEpisodeN(next.n);
   };
 
   const resumeAt = history && history.voice === voiceId && history.ep === episodeN && history.dur - history.pos > 30 ? history.pos : 0;
+  const episodePreview = started
+    ? episode?.preview || title.voices.find((item) => item.source === 'anilibria')?.episodes.find((item) => item.n === episodeN)?.preview
+    : undefined;
+  const preview = episodePreview || title.banner;
 
   return (
-    <div class="page title-page">
+    <div class="page title-page" {...titleAttrs(title)}>
+      <div class="title-sheet has-still">
+        <TitleBanner key={preview || title.id} preview={preview} poster={title.backdrop || title.poster} titleId={title.id} episode={episodeN} />
+        <BackLink href={returnTo} />
       <section class="title-head">
         <div class="title-poster">
           <img src={imageUrl(title.poster)} width="240" height="360" alt="" decoding="async" />
@@ -119,8 +274,10 @@ function Body({ title, route }: { title: TitleDetail; route: Route }) {
               {favorite ? 'В избранном' : 'В избранное'}
             </button>
           </div>
+          <WatchState title={title} />
         </div>
       </section>
+      </div>
 
       {title.voices.length === 0 && (
         <div class="notice">
@@ -135,7 +292,7 @@ function Body({ title, route }: { title: TitleDetail; route: Route }) {
             <span class="kana" aria-hidden="true">視聴</span>
             <h2>Просмотр</h2>
           </div>
-          <div class="player-wrap">
+          <div class="player-wrap" data-playing={started ? '' : undefined}>
             {started && episode ? (
               voice.kind === 'hls' ? (
                 <HlsPlayer
@@ -147,13 +304,13 @@ function Body({ title, route }: { title: TitleDetail; route: Route }) {
                   onNext={goNext}
                 />
               ) : (
-                <iframe
+                <RemotePlayer
                   key={voice.id + '/' + episode.n}
-                  class="embed"
-                  src={serverUrl() + '/v1/embed?u=' + encodeURIComponent(episode.url || '')}
-                  allow="autoplay; fullscreen"
-                  allowFullScreen
-                  referrerPolicy="origin"
+                  episode={episode}
+                  startAt={resumeAt}
+                  hasNext={index < episodes.length - 1}
+                  onProgress={record}
+                  onNext={goNext}
                 />
               )
             ) : (
@@ -201,20 +358,24 @@ function Body({ title, route }: { title: TitleDetail; route: Route }) {
   );
 }
 
-export function TitlePage({ route }: { route: Route }) {
+export function TitlePage({ route, returnTo }: { route: Route; returnTo: string }) {
   const { data, error, retry } = useApi<TitleDetail>('/v1/title/' + route.id);
 
   if (!data) {
     if (error) return <ErrorBox text={error} retry={retry} />;
     return (
       <div class="page title-page">
-        <section class="title-head">
-          <div class="title-poster card-empty" />
-          <div class="title-info" />
-        </section>
+        <div class="title-sheet has-still" aria-busy="true">
+          <div class="title-still" aria-hidden="true" />
+          <BackLink href={returnTo} />
+          <section class="title-head">
+            <div class="title-poster card-empty" />
+            <div class="title-info" />
+          </section>
+        </div>
       </div>
     );
   }
 
-  return <Body key={data.id} title={data} route={route} />;
+  return <Body key={data.id} title={data} route={route} returnTo={returnTo} />;
 }

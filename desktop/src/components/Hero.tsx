@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'preact/hooks';
 import { imageUrl, prefetch } from '../api';
+import { titleAttrs } from './Menu';
 import type { TitleFull } from '../types';
 
 const statusLabels: Record<string, string> = {
@@ -33,7 +34,7 @@ export function Hero({ items }: { items: TitleFull[] }) {
       onMouseLeave={() => setPaused(false)}
     >
       {items.map((item, position) => (
-        <article class={position === index ? 'hero-slide on' : 'hero-slide'} key={item.id} aria-hidden={position !== index}>
+        <article class={position === index ? 'hero-slide on' : 'hero-slide'} key={item.id} aria-hidden={position !== index} {...titleAttrs(item)}>
           <div class="hero-text">
             <p class="hero-stamp">
               <span>№ {pad(position + 1)}</span>
@@ -65,7 +66,7 @@ export function Hero({ items }: { items: TitleFull[] }) {
           <div class="hero-art">
             <div class="hero-poster">
               <img
-                src={imageUrl(item.backdrop || item.poster)}
+                src={imageUrl(item.poster || item.backdrop)}
                 width="400"
                 height="600"
                 alt=""

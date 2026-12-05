@@ -1,10 +1,15 @@
-import { useState } from 'preact/hooks';
+import { useEffect, useState } from 'preact/hooks';
 import { imageUrl } from '../api';
 import { Empty, PageHead } from '../components/Common';
-import { clearFavorites, clearHistory, getFavorites, getHistory, removeHistory, toggleFavorite } from '../store';
+import { titleAttrs } from '../components/Menu';
+import { clearFavorites, clearHistory, getFavorites, getHistory, removeHistory, toggleFavorite, useLibrary } from '../store';
 
 export function Favorites() {
+  const revision = useLibrary();
   const [items, setItems] = useState(getFavorites());
+  useEffect(() => {
+    setItems(getFavorites());
+  }, [revision]);
 
   return (
     <div class="page">
@@ -28,7 +33,7 @@ export function Favorites() {
         <div class="grid">
           {items.map((item) => (
             <div class="card-wrap" key={item.id}>
-              <a class="card" href={'#/title/' + item.id}>
+              <a class="card" href={'#/title/' + item.id} {...titleAttrs(item)}>
                 <div class="card-frame">
                   <img src={imageUrl(item.poster)} width="200" height="300" loading="lazy" decoding="async" alt="" />
                   <span class="card-hatch" />
@@ -57,7 +62,11 @@ export function Favorites() {
 }
 
 export function History() {
+  const revision = useLibrary();
   const [items, setItems] = useState(getHistory());
+  useEffect(() => {
+    setItems(getHistory());
+  }, [revision]);
 
   return (
     <div class="page">
@@ -81,7 +90,7 @@ export function History() {
         <div class="grid">
           {items.map((item) => (
             <div class="card-wrap" key={item.id}>
-              <a class="card" href={'#/title/' + item.id + '?play=1'}>
+              <a class="card" href={'#/title/' + item.id + '?play=1'} {...titleAttrs(item)}>
                 <div class="card-frame">
                   <img src={imageUrl(item.poster)} width="200" height="300" loading="lazy" decoding="async" alt="" />
                   <span class="card-hatch" />

@@ -121,21 +121,23 @@ func downloadImage(target, file string) error {
 	return lastErr
 }
 
-func (a *App) ensureImage(target, file string) error {
+func (a *App) cacheImage(file string, create func() error) error {
 	a.images.mu.Lock()
-	flight, running := a.images.waiting[target]
+	flight, running := a.images.waiting[file]
 	if !running {
 		flight = &imageFlight{done: make(chan struct{})}
-		a.images.waiting[target] = flight
+		a.images.waiting[file] = flight
 	}
 	a.images.mu.Unlock()
 	if running {
 		<-flight.done
 		return flight.err
 	}
-	flight.err = downloadImage(target, file)
+	if _, err := os.Stat(file); err != nil {
+		flight.err = create()
+	}
 	a.images.mu.Lock()
-	delete(a.images.waiting, target)
+	delete(a.images.waiting, file)
 	a.images.mu.Unlock()
 	close(flight.done)
 	return flight.err
@@ -152,9 +154,17 @@ func (a *App) handleImage(w http.ResponseWriter, r *http.Request) {
 	file := filepath.Join(dir, hex.EncodeToString(sum[:]))
 	if _, err := os.Stat(file); err != nil {
 		os.MkdirAll(dir, 0o755)
-		if err := a.ensureImage(target, file); err != nil {
+		if err := a.cacheImage(file, func() error { return downloadImage(target, file) }); err != nil {
 			writeError(w, r, http.StatusBadGateway, "image source unavailable")
 			return
+		}
+	}
+	contentType := ""
+	if r.URL.Query().Get("banner") == "1" {
+		enhanced := file + ".banner.jpg"
+		if err := a.cacheImage(enhanced, func() error { return renderBanner(file, enhanced) }); err == nil {
+			file = enhanced
+			contentType = "image/jpeg"
 		}
 	}
 	f, err := os.Open(file)
@@ -172,7 +182,10 @@ func (a *App) handleImage(w http.ResponseWriter, r *http.Request) {
 	n, _ := f.Read(head)
 	f.Seek(0, io.SeekStart)
 	h := w.Header()
-	h.Set("Content-Type", imageContentType(target, head[:n]))
+	if contentType == "" {
+		contentType = imageContentType(target, head[:n])
+	}
+	h.Set("Content-Type", contentType)
 	h.Set("Cache-Control", "public, max-age=31536000, immutable")
 	http.ServeContent(w, r, "", info.ModTime(), f)
 }
@@ -183,12 +196,21 @@ func (a *App) handleEmbed(w http.ResponseWriter, r *http.Request) {
 		writeError(w, r, http.StatusBadRequest, "bad player url")
 		return
 	}
+	if needsCleanEmbed(link) {
+		if page, ok := preparePlayerPage(r.Context(), link); ok {
+			h := w.Header()
+			h.Set("Content-Type", "text/html; charset=utf-8")
+			h.Set("Cache-Control", "no-store")
+			w.Write([]byte(page))
+			return
+		}
+	}
 	page := `<!doctype html>
 <html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="referrer" content="origin">
 <style>html,body{margin:0;height:100%;background:#000}iframe{position:fixed;inset:0;width:100%;height:100%;border:0}</style>
 </head><body>
-<iframe src="` + html.EscapeString(link) + `" allow="autoplay; fullscreen" allowfullscreen referrerpolicy="origin"></iframe>
+<iframe src="` + html.EscapeString(link) + `" title="Yummy" sandbox="allow-scripts allow-same-origin" allow="autoplay; fullscreen" allowfullscreen referrerpolicy="origin"></iframe>
 </body></html>`
 	h := w.Header()
 	h.Set("Content-Type", "text/html; charset=utf-8")

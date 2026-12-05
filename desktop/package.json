@@ -1,11 +1,12 @@
 {
   "name": "mirai-desktop",
   "private": true,
-  "version": "0.1.0",
+  "version": "0.1.2",
   "type": "module",
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
+    "build:desktop": "npm run build && go -C ../server build -trimpath -ldflags \"-s -w -H=windowsgui\" -o ../desktop/src-tauri/resources/mirai-server.exe .",
     "mock": "node dev/mock-server.mjs",
     "tauri": "tauri"
   },

@@ -10,7 +10,7 @@ import (
 	"strings"
 )
 
-const version = "0.1.0"
+const version = "0.1.2"
 
 type Blob struct {
 	Body []byte
@@ -99,9 +99,33 @@ func (a *App) routes() http.Handler {
 	mux.HandleFunc("GET /v1/catalog", a.handleCatalog)
 	mux.HandleFunc("GET /v1/filters", a.handleFilters)
 	mux.HandleFunc("GET /v1/title/{id}", a.handleTitle)
+	mux.HandleFunc("GET /v1/preview/{id}", a.handlePreview)
 	mux.HandleFunc("GET /v1/schedule", a.handleSchedule)
 	mux.HandleFunc("GET /v1/img", a.handleImage)
 	mux.HandleFunc("GET /v1/embed", a.handleEmbed)
+	mux.HandleFunc("GET /v1/stream", handleStream)
+	mux.HandleFunc("GET /v1/media", handleMedia)
+	mux.HandleFunc("GET /v1/blank", handleBlank)
+	mux.HandleFunc("POST /v1/blank", handleBlank)
+	mux.HandleFunc("GET /v1/up", handleUpstream)
+	mux.HandleFunc("POST /v1/up", handleUpstream)
+	mux.HandleFunc("GET /v1/ws", handleUpstreamSocket)
+	mux.HandleFunc("POST /v1/account", a.handleAccount)
+	mux.HandleFunc("GET /v1/me", a.handleMe)
+	mux.HandleFunc("PATCH /v1/me", a.handleMe)
+	mux.HandleFunc("POST /v1/me/avatar", a.handleAvatar)
+	mux.HandleFunc("POST /v1/me/banner", a.handleBanner)
+	mux.HandleFunc("GET /v1/face/{id}", a.handleFace)
+	mux.HandleFunc("GET /v1/users/{name}", a.handleUser)
+	mux.HandleFunc("PUT /v1/me/marks", a.handleMarks)
+	mux.HandleFunc("GET /v1/rooms", a.handleRooms)
+	mux.HandleFunc("POST /v1/rooms", a.handleRooms)
+	mux.HandleFunc("GET /v1/invites", a.handleInvites)
+	mux.HandleFunc("POST /v1/invites/{id}/accept", a.handleInviteAccept)
+	mux.HandleFunc("POST /v1/invites/{id}/decline", a.handleInviteDecline)
+	mux.HandleFunc("GET /v1/rooms/{id}", a.handleRoom)
+	mux.HandleFunc("GET /v1/rooms/{id}/messages", a.handleMessages)
+	mux.HandleFunc("POST /v1/rooms/{id}/messages", a.handleMessages)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		setCommon(w)
 		if r.Method == http.MethodOptions {

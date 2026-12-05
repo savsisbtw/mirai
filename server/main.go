@@ -18,16 +18,17 @@ func main() {
 	}
 	app := newApp(*dataDir)
 
-	started := time.Now()
-	if app.loadDisk() {
-		app.rebuildLocked()
-		snap := app.snap.Load()
-		if snap != nil {
-			log.Printf("snapshot loaded: %d titles in %s", len(snap.Entries), time.Since(started).Round(time.Millisecond))
+	go func() {
+		started := time.Now()
+		if app.loadDisk() {
+			app.rebuildLocked()
+			snap := app.snap.Load()
+			if snap != nil {
+				log.Printf("snapshot loaded: %d titles in %s", len(snap.Entries), time.Since(started).Round(time.Millisecond))
+			}
 		}
-	}
-
-	go app.crawlLoop()
+		app.crawlLoop()
+	}()
 
 	server := &http.Server{
 		Addr:              *addr,

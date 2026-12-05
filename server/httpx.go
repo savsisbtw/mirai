@@ -23,7 +23,7 @@ var client = &http.Client{
 	},
 }
 
-const userAgent = "Mirai/0.1 (+local)"
+const userAgent = "Mirai/0.1"
 
 func fetchBytes(method, target string, body []byte) ([]byte, error) {
 	var lastErr error

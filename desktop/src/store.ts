@@ -1,3 +1,4 @@
+import { useEffect, useState } from 'preact/hooks';
 import type { Brief, HistoryItem, Settings } from './types';
 
 function read<T>(key: string, fallback: T): T {
@@ -15,6 +16,20 @@ function write(key: string, value: unknown) {
   } catch {
     return;
   }
+}
+
+function touchLibrary() {
+  dispatchEvent(new Event('mirai-library'));
+}
+
+export function useLibrary(): number {
+  const [tick, setTick] = useState(0);
+  useEffect(() => {
+    const onStore = () => setTick((value) => value + 1);
+    addEventListener('mirai-library', onStore);
+    return () => removeEventListener('mirai-library', onStore);
+  }, []);
+  return tick;
 }
 
 const defaultSettings: Settings = {
@@ -51,6 +66,7 @@ export function toggleFavorite(title: Brief): boolean {
   const exists = list.some((item) => item.id === title.id);
   const next = exists ? list.filter((item) => item.id !== title.id) : [toBrief(title), ...list];
   write('mirai.favorites', next);
+  touchLibrary();
   return !exists;
 }
 
@@ -65,18 +81,22 @@ export function getHistoryItem(id: string): HistoryItem | undefined {
 export function saveHistory(item: HistoryItem) {
   const rest = getHistory().filter((entry) => entry.id !== item.id);
   write('mirai.history', [item, ...rest].slice(0, 100));
+  touchLibrary();
 }
 
 export function removeHistory(id: string) {
   write('mirai.history', getHistory().filter((item) => item.id !== id));
+  touchLibrary();
 }
 
 export function clearHistory() {
   write('mirai.history', []);
+  touchLibrary();
 }
 
 export function clearFavorites() {
   write('mirai.favorites', []);
+  touchLibrary();
 }
 
 export function readFlag(key: string): boolean {

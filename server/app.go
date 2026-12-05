@@ -80,6 +80,7 @@ type App struct {
 	voices      voiceCache
 	schedule    scheduleCache
 	images      imageFlights
+	social      *socialDB
 }
 
 func newApp(dataDir string) *App {
@@ -88,6 +89,7 @@ func newApp(dataDir string) *App {
 	a.ym.state = "running"
 	a.images.waiting = map[string]*imageFlight{}
 	a.voices.items = map[string]voiceEntry{}
+	a.social = openSocial(dataDir)
 	return a
 }
 

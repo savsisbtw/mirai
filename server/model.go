@@ -85,6 +85,7 @@ type VoiceEpisode struct {
 	Ending   *Skip             `json:"ending,omitempty"`
 	Duration int               `json:"duration,omitempty"`
 	URL      string            `json:"url,omitempty"`
+	Preview  string            `json:"preview,omitempty"`
 }
 
 type Voice struct {
@@ -94,10 +95,12 @@ type Voice struct {
 	Kind     string         `json:"kind"`
 	Player   string         `json:"player"`
 	Episodes []VoiceEpisode `json:"episodes"`
+	Preview  string         `json:"-"`
 }
 
 type TitleDetail struct {
 	TitleFull
 	NameAlt []string `json:"name_alt"`
 	Voices  []Voice  `json:"voices"`
+	Banner  string   `json:"banner,omitempty"`
 }

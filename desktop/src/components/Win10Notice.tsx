@@ -27,7 +27,6 @@ export function Win10Notice() {
     isWindows10().then(setVisible);
   }, []);
 
-  if (!visible) return null;
 
   const close = () => {
     writeFlag(flagKey, true);
@@ -35,7 +34,7 @@ export function Win10Notice() {
   };
 
   return (
-    <div class="toast" role="status">
+    <div class="toast dismissible" hidden={!visible} inert={!visible} role="status">
       <p>На Windows 10 могут быть баги, хз</p>
       <button type="button" aria-label="Закрыть" onClick={close}>
         <svg width="10" height="10" viewBox="0 0 10 10"><path d="M0 0l10 10M10 0L0 10" stroke="currentColor" stroke-width="1.4" fill="none" /></svg>

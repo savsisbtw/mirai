@@ -8,6 +8,7 @@ type PlayerProps = {
   hasNext: boolean;
   onProgress: (position: number, duration: number) => void;
   onNext: () => void;
+  onFatal?: () => void;
 };
 
 function pickQuality(qualities: string[], wanted: string): string {
@@ -26,17 +27,17 @@ function formatTime(seconds: number): string {
   return minutes + ':' + rest;
 }
 
-export function HlsPlayer({ episode, startAt, hasNext, onProgress, onNext }: PlayerProps) {
+export function HlsPlayer({ episode, startAt, hasNext, onProgress, onNext, onFatal }: PlayerProps) {
   const box = useRef<HTMLDivElement>(null);
   const video = useRef<HTMLVideoElement>(null);
   const resumeAt = useRef(startAt);
   const lastSave = useRef(0);
   const skipped = useRef(new Set<string>());
   const hideTimer = useRef(0);
-  const latest = useRef({ onProgress, onNext, hasNext, episode });
-  latest.current = { onProgress, onNext, hasNext, episode };
+  const latest = useRef({ onProgress, onNext, hasNext, episode, onFatal });
+  latest.current = { onProgress, onNext, hasNext, episode, onFatal };
 
-  const qualities = Object.keys(episode.hls || {});
+  const qualities = Object.keys(episode.mp4 || episode.hls || {});
   const [quality, setQuality] = useState(() => pickQuality(qualities, getSettings().quality));
   const [attempt, setAttempt] = useState(0);
   const [error, setError] = useState('');
@@ -57,17 +58,27 @@ export function HlsPlayer({ episode, startAt, hasNext, onProgress, onNext }: Pla
   }, [episode]);
 
   useEffect(() => {
-    const url = episode.hls?.[quality];
+    const url = episode.mp4?.[quality] || episode.hls?.[quality];
     if (!url) {
       setError('Для этой серии нет потока');
       return;
     }
     setError('');
+    const element = video.current;
+    if (!element) return;
+    if (episode.mp4) {
+      const start = () => {
+        element.currentTime = resumeAt.current;
+        element.play().catch(() => undefined);
+      };
+      element.addEventListener('loadedmetadata', start, { once: true });
+      element.src = url;
+      return () => element.removeEventListener('loadedmetadata', start);
+    }
     let dead = false;
     let hls: { destroy: () => void } | null = null;
     import('hls.js').then(({ default: Hls }) => {
-      const element = video.current;
-      if (dead || !element) return;
+      if (dead) return;
       if (!Hls.isSupported()) {
         element.src = url;
         element.currentTime = resumeAt.current;
@@ -82,7 +93,9 @@ export function HlsPlayer({ episode, startAt, hasNext, onProgress, onNext }: Pla
         element.play().catch(() => undefined);
       });
       player.on(Hls.Events.ERROR, (_event, data) => {
-        if (data.fatal) setError('Не удалось загрузить видео');
+        if (!data.fatal || dead) return;
+        if (latest.current.onFatal) latest.current.onFatal();
+        else setError('Не удалось загрузить видео');
       });
     });
     return () => {
@@ -203,6 +216,11 @@ export function HlsPlayer({ episode, startAt, hasNext, onProgress, onNext }: Pla
       <video
         ref={video}
         class="player-video"
+        onError={() => {
+          if (!episode.mp4) return;
+          if (onFatal) onFatal();
+          else setError('Не удалось загрузить видео');
+        }}
         onClick={toggle}
         onDblClick={toggleFull}
         onPlay={() => {

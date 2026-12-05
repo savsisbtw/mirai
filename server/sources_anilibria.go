@@ -190,6 +190,9 @@ type alEpisode struct {
 	HLS720   string  `json:"hls_720"`
 	HLS1080  string  `json:"hls_1080"`
 	Duration flexInt `json:"duration"`
+	Preview  struct {
+		Src string `json:"src"`
+	} `json:"preview"`
 }
 
 type alReleaseDetail struct {
@@ -203,7 +206,12 @@ func fetchAnilibriaVoice(releaseID int) (*Voice, error) {
 		return nil, err
 	}
 	voice := Voice{ID: "al", Label: "AniLibria", Source: "anilibria", Kind: "hls", Player: "", Episodes: []VoiceEpisode{}}
+	first := 0.0
 	for _, e := range detail.Episodes {
+		if e.Ordinal > 0 && e.Preview.Src != "" && (first == 0 || e.Ordinal < first) {
+			voice.Preview = alURL(e.Preview.Src)
+			first = e.Ordinal
+		}
 		hls := map[string]string{}
 		if e.HLS480 != "" {
 			hls["480"] = e.HLS480
@@ -222,6 +230,7 @@ func fetchAnilibriaVoice(releaseID int) (*Voice, error) {
 			Title:    e.Name,
 			HLS:      hls,
 			Duration: int(e.Duration),
+			Preview:  posterPath(alURL(e.Preview.Src)),
 		}
 		if e.Opening.Stop > 0 {
 			ep.Opening = &Skip{Start: int(e.Opening.Start), Stop: int(e.Opening.Stop)}
